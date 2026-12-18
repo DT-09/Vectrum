@@ -1,53 +1,112 @@
 # VECTRUM
 
-**Compatibility intelligence for evolving software systems.**
+**Compatibility intelligence for evolving software contracts.**
 
-VECTRUM compares contract snapshots, classifies structural compatibility changes, traces consumers through a declared dependency graph, and emits machine-readable evidence.
+[![CI](https://github.com/DT-09/Vectrum/actions/workflows/ci.yml/badge.svg)](https://github.com/DT-09/Vectrum/actions/workflows/ci.yml)
+
+VECTRUM compares machine-readable contract snapshots, classifies structural changes, traces consumers through a declared dependency graph, and emits machine-readable evidence. It is designed to answer a narrow question:
+
+> What changed, what can the current rules justify, and which declared consumers may be affected?
+
+It does not claim to prove runtime compatibility.
 
 ## Quick start
 
+Requirements: stable Rust toolchain.
+
 ```bash
+git clone https://github.com/DT-09/Vectrum.git
+cd Vectrum
+cargo test --all-targets
 cargo run -- info
-cargo run -- compare --baseline examples/baseline.json --candidate examples/candidate.json --graph examples/dependencies.json
+```
+
+Compare two contract snapshots:
+
+```bash
+cargo run -- compare \
+  --baseline examples/baseline.json \
+  --candidate examples/candidate.json \
+  --graph examples/dependencies.json
 ```
 
 Fail a CI job when a breaking change is detected:
 
 ```bash
-cargo run -- compare --baseline old.json --candidate new.json --fail-on-breaking
+cargo run -- compare \
+  --baseline old.json \
+  --candidate new.json \
+  --fail-on-breaking
 ```
 
-Write a report:
+Write a machine-readable report:
 
 ```bash
-cargo run -- compare --baseline old.json --candidate new.json --output vectrum-report.json
+cargo run -- compare \
+  --baseline old.json \
+  --candidate new.json \
+  --output vectrum-report.json
 ```
 
-## Current capabilities
+## Compatibility policy
 
-- Rust library and CLI.
-- JSON, JSON Schema-like JSON, and OpenAPI JSON normalization.
-- Structural additions, removals, and modifications.
-- Conservative compatibility classification.
-- Optional transitive dependency impact analysis.
-- JSON reports with before/after values, evidence, and explicit limitations.
-- CI workflow and regression tests.
+| Observed change | Current classification | Reason |
+|---|---|---|
+| New contract element | Compatible | Existing elements are unchanged |
+| Removed contract element | Breaking | A previously present element is absent |
+| Declared type changed | Breaking | The accepted/produced type contract changed |
+| Existing enum values removed | Breaking | Previously allowed values are no longer present |
+| New required field | Breaking | A previously optional or absent field becomes mandatory |
+| Newly deprecated element | Review required | Consumer migration policy is needed |
+| Other modification | Review required | No implemented rule establishes compatibility |
 
-## Compatibility semantics
+Unknown modifications are not silently treated as safe. A `compatible` result means only that no implemented breaking rule was triggered. It is not a proof of substitutability.
 
-VECTRUM distinguishes breaking, compatible, and review-required changes. It deliberately classifies unknown modifications as review-required rather than claiming safety without evidence.
+## Dependency impact
 
-## Boundaries
+Dependency edges point from **consumer to dependency**. When a contract changes, VECTRUM traverses the reverse graph to find direct and transitive consumers.
 
-This release does not parse YAML, Protobuf, or SQL DDL. It does not resolve all external schema references, inspect source code to discover dependencies, execute services, or prove runtime behavior. See docs/SCOPE.md.
+```text
+web-app ──depends on──> checkout ──depends on──> pricing
+                                              ^
+                                         changed contract
+
+Affected consumers: checkout, web-app
+```
+
+The graph is supplied by the caller. VECTRUM does not discover imports, service calls, runtime bindings or undocumented dependencies. An incomplete graph produces an incomplete impact report.
+
+## Report contents
+
+The JSON report includes:
+- Schema and engine versions.
+- Baseline and candidate identifiers.
+- Overall compatibility classification and change summary.
+- Per-change path, kind, classification, explanation and before/after values.
+- Affected-consumer lists with the graph-traversal basis.
+- Explicit limitations attached to the result.
+
+Reports are evidence records for review and CI gates, not migration plans or runtime guarantees.
+
+## Supported inputs
+
+- JSON documents.
+- JSON Schema-like JSON.
+- OpenAPI documents represented as JSON.
+
+The current implementation does not parse YAML, Protobuf or SQL DDL; resolve all external schema references; inspect source code to discover dependencies; execute services; or generate migrations.
 
 ## Development
 
 ```bash
-cargo fmt --all
+cargo fmt --all -- --check
 cargo test --all-targets
 cargo build --release
 ```
+
+The compatibility-policy regression tests cover type changes, enum narrowing, required fields, deprecation, unknown modifications, additions and removals. CI also runs a CLI smoke test.
+
+See [docs/SCOPE.md](docs/SCOPE.md) for the formal scope and [tests/compatibility_rules.rs](tests/compatibility_rules.rs) for executable policy examples.
 
 ## License
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use vectrum::{analyze, Compatibility, Contract, DependencyGraph};
 
 fn contract(value: Value) -> Contract {
@@ -22,7 +22,12 @@ fn empty_contract() -> Contract {
 }
 
 fn classify(before: Value, after: Value) -> Compatibility {
-    analyze(&contract(before), &contract(after), &DependencyGraph::default()).compatibility
+    analyze(
+        &contract(before),
+        &contract(after),
+        &DependencyGraph::default(),
+    )
+    .compatibility
 }
 
 #[test]
